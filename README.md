@@ -22,7 +22,7 @@ You don't need to understand how the automation works yet. Just follow the steps
 
 ### Step 1 — Fork and clone the repository
 
-1. Click **Fork** (top-right of this page) to create your own copy of the repo.
+1. Go to **https://github.com/gerryatitesm/gerrys-baking-lab** and click **Fork** (top-right) to create your own copy.
 2. Clone your fork to your computer:
 
 ```bash
@@ -103,7 +103,7 @@ git commit -m "log: add oat flour experiment 2026-06-10"
 
 ### Step 4 — Open a Pull Request
 
-Push your branch and open a Pull Request against the **original** `gerrys-baking-lab` repository (not your fork):
+Push your branch and open a Pull Request against **https://github.com/gerryatitesm/gerrys-baking-lab** (the original, not your fork):
 
 ```bash
 git push origin main
@@ -135,7 +135,7 @@ After the instructor merges your PR, observe the **"Deploy Baking Lab Pages"** w
 The site is published at:
 
 ```
-https://YOUR-INSTRUCTOR-USERNAME.github.io/gerrys-baking-lab/
+https://gerryatitesm.github.io/gerrys-baking-lab/
 ```
 
 ---
@@ -197,7 +197,7 @@ gerrys-baking-lab/
 3. Choose branch: `main`, folder: `/docs`.
 4. Click **Save**.
 
-The site will be live at `https://YOUR-USERNAME.github.io/gerrys-baking-lab/` within a minute.
+The site will be live at `https://gerryatitesm.github.io/gerrys-baking-lab/` within a minute.
 
 ---
 

@@ -166,14 +166,14 @@ flowchart LR
     root["📁 gerrys-baking-lab/"]
     root --> gh["📁 .github/"]
     gh --> wf["📁 workflows/"]
-    wf --> val["📄 validate-pr.yml\n← runs on every PR"]
-    wf --> dep["📄 deploy-pages.yml\n← runs on every merge to main"]
+    wf --> val["📄 validate-pr.yml\n← quality checks run on every pull request"]
+    wf --> dep["📄 deploy-pages.yml\n← site regeneration runs on every merge to main"]
     root --> logs["📁 logs/"]
     logs --> ses["📄 session-YYYY-MM-DD.md\n← one file per baking session"]
     root --> docs["📁 docs/"]
-    docs --> idx["📄 index.html\n← auto-generated; served by GitHub Pages"]
+    docs --> idx["📄 index.html\n← auto-generated session index; served by GitHub Pages"]
     root --> scripts["📁 scripts/"]
-    scripts --> gen["📄 generate_index.py\n← builds the HTML table"]
+    scripts --> gen["📄 generate_index.py\n← builds the HTML table from all log files"]
     root --> rm["📄 README.md\n← this file"]
 ```
 

@@ -261,3 +261,167 @@ git add <file>          # after fixing conflicts
 git rebase --continue   # resume
 git rebase --abort      # give up and go back
 ```
+
+---
+
+# Part 2 — Deploying your own app with GitHub Actions
+
+In Part 1 you experienced GitHub Actions as a *contributor* — you triggered workflows someone else wrote. In Part 2 you write your own.
+
+You'll automate the deployment of your `cryptotrading` app (your Bitcoin price dashboard from the previous course) so that every push to `main` automatically redeploys it to [Render](https://render.com).
+
+---
+
+## What you'll build
+
+A workflow that does one thing: whenever you push to `main`, it fires a **Render deploy hook** — a URL that tells Render to pull your latest code and restart your service.
+
+```mermaid
+flowchart TD
+    A([You push to main]) --> B[GitHub Actions runs deploy.yml]
+    B --> C["curl POST → Render deploy hook URL"]
+    C --> D[Render pulls latest code from GitHub]
+    D --> E[Render restarts your service]
+    E --> F([🌐 Your live app is updated])
+```
+
+---
+
+## Step 1 — Prepare your repository
+
+Your `cryptotrading` repo needs two files before Render can build it.
+
+**`requirements.txt`** — tells Render what to install:
+
+```
+fastapi
+uvicorn
+requests
+```
+
+**`.gitignore`** — keeps your virtual environment and cache out of git:
+
+```
+venv/
+__pycache__/
+*.pyc
+.env
+```
+
+Commit both:
+
+```bash
+git add requirements.txt .gitignore
+git commit -m "chore: add requirements and gitignore"
+git push
+```
+
+---
+
+## Step 2 — Create a Render web service
+
+1. Go to [render.com](https://render.com) → **New → Web Service**.
+2. Connect your GitHub account and select your `cryptotrading` repository.
+3. Fill in the settings:
+
+| Setting | Value |
+|---|---|
+| **Runtime** | Python 3 |
+| **Build command** | `pip install -r requirements.txt` |
+| **Start command** | `uvicorn app:app --host 0.0.0.0 --port $PORT` |
+| **Instance type** | Free |
+
+4. Click **Create Web Service**. Render will do an initial deploy.
+
+---
+
+## Step 3 — Copy the deploy hook URL
+
+In your Render service dashboard: **Settings → Deploy Hook** → copy the URL.
+
+```
+https://api.render.com/deploy/srv-XXXXXXXX?key=YYYYYYYY
+```
+
+> **Keep this URL secret.** It contains an auth token in the query string. Anyone with this URL can trigger a deploy of your service.
+
+---
+
+## Step 4 — Store it as a GitHub secret
+
+Never put the deploy hook URL directly in your workflow file. Store it as an encrypted secret.
+
+1. Go to your `cryptotrading` repo on GitHub → **Settings → Secrets and variables → Actions**.
+2. Click **New repository secret**.
+3. Name: `RENDER_DEPLOY_HOOK`, value: the URL you copied. Click **Add secret**.
+
+GitHub encrypts the value — it will never appear in logs or workflow output.
+
+---
+
+## Step 5 — Write the workflow
+
+Create `.github/workflows/deploy.yml` in your `cryptotrading` repo:
+
+```yaml
+name: Deploy to Render
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger Render deploy hook
+        run: |
+          curl --silent --show-error --fail \
+            -X POST "${{ secrets.RENDER_DEPLOY_HOOK }}"
+```
+
+Commit and push:
+
+```bash
+git add .github/workflows/deploy.yml
+git commit -m "chore: add deploy workflow"
+git push
+```
+
+---
+
+## Step 6 — Watch it run
+
+1. Go to your repo on GitHub → **Actions** tab.
+2. Click **Deploy to Render** — watch the `curl` step execute.
+3. Open your Render dashboard — a new deploy will be in progress.
+4. Once done, your live URL serves the updated app. Every future push to `main` triggers this automatically.
+
+---
+
+## How secrets work
+
+```mermaid
+flowchart LR
+    A["GitHub Secret\nRENDER_DEPLOY_HOOK"] -- "injected at runtime" --> B["${{ secrets.RENDER_DEPLOY_HOOK }}"]
+    B --> C["curl POST URL"]
+    C --> D["Render API"]
+```
+
+`${{ secrets.RENDER_DEPLOY_HOOK }}` is a **context expression** — GitHub replaces it with the encrypted value when the workflow runs. The URL never appears in your code, logs, or git history.
+
+If the key is ever exposed, generate a new deploy hook in Render, update the GitHub secret, and the next push picks it up automatically.
+
+---
+
+## Key concepts introduced in Part 2
+
+| Concept | Where you used it |
+|---|---|
+| `on: push` trigger | Runs the workflow on every push to `main` |
+| `secrets` context | `${{ secrets.RENDER_DEPLOY_HOOK }}` — encrypted value injected at runtime |
+| `curl` in a `run:` step | Calling an external API from a workflow |
+| Deploy hook | A URL-based trigger that tells Render to pull and redeploy |
+| `requirements.txt` | Dependency manifest Render uses to install your app |

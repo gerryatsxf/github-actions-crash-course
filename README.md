@@ -213,3 +213,62 @@ The site will be live at `https://gerryatitesm.github.io/gerrys-baking-lab/` wit
 | **Action** | A reusable, pre-built step you can reference with `uses:` (e.g. `actions/checkout@v4`). |
 | **GITHUB_TOKEN** | An automatic credential GitHub injects into every workflow run. Used for read/write access to the repo. |
 | **Context expression** | A `${{ ... }}` placeholder that GitHub fills in at runtime (e.g. `${{ github.repository }}`). |
+
+---
+
+## Appendix — Git commands reference
+
+### Remotes
+
+`origin` is your fork/copy; `upstream` is the original source repo.
+
+```bash
+git remote -v                                          # list remotes
+git remote add upstream git@github.com:OWNER/REPO.git # add upstream (one-time)
+git remote remove upstream                             # remove it
+```
+
+### Fetching and syncing with upstream
+
+```bash
+git fetch upstream                          # download new commits (nothing applied yet)
+git log HEAD..upstream/main --oneline       # preview what's new
+```
+
+### Merge vs. rebase
+
+**Merge** — creates a merge commit:
+```bash
+git fetch upstream && git merge upstream/main
+```
+
+**Rebase** — replays your commits on top, linear history:
+```bash
+git fetch upstream && git rebase upstream/main
+```
+
+> Prefer `rebase` for personal branches; use `merge` for combining finished features.
+
+### Amending commits
+
+```bash
+git commit --amend -m "chore: better message"   # rewrite message
+git commit --amend --no-edit                     # add staged files, keep message
+git push origin main --force                     # required after amending a pushed commit
+```
+
+> Only amend commits that haven't been merged into a shared branch.
+
+### Handling diverged branches
+
+```bash
+git pull --rebase      # recommended — keeps history linear
+git pull --no-rebase   # creates a merge commit instead
+```
+
+Resolving rebase conflicts:
+```bash
+git add <file>          # after fixing conflicts
+git rebase --continue   # resume
+git rebase --abort      # give up and go back
+```

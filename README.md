@@ -266,32 +266,59 @@ git rebase --abort      # give up and go back
 
 # Part 2 — Deploying your own app with GitHub Actions
 
-In Part 1 you experienced GitHub Actions as a *contributor* — you triggered workflows someone else wrote. In Part 2 you write your own.
+In Part 1 you triggered workflows someone else wrote. In Part 2 you write your own — from scratch, inside your own repository.
 
-You'll automate the deployment of your `cryptotrading` app (your Bitcoin price dashboard from the previous course) so that every push to `main` automatically redeploys it to [Render](https://render.com).
+You'll automate the deployment of your `cryptotrading` app (your Bitcoin price dashboard from the previous course) so that every push to `main` fetches fresh Bitcoin data and publishes an updated static site to **GitHub Pages**.
+
+No external services. No accounts. Everything stays inside GitHub.
 
 ---
 
 ## What you'll build
 
-A workflow that does one thing: whenever you push to `main`, it fires a **Render deploy hook** — a URL that tells Render to pull your latest code and restart your service.
+A workflow that runs `scripts/generate_static.py` on GitHub's servers. That script calls the CoinGecko API, bakes the data into a complete HTML file, and commits the result to `docs/`. GitHub Pages then serves it automatically.
 
 ```mermaid
 flowchart TD
     A([You push to main]) --> B[GitHub Actions runs deploy.yml]
-    B --> C["curl POST → Render deploy hook URL"]
-    C --> D[Render pulls latest code from GitHub]
-    D --> E[Render restarts your service]
-    E --> F([🌐 Your live app is updated])
+    B --> C[pip install requests]
+    C --> D[scripts/generate_static.py runs]
+    D --> E[Fetches 30-day BTC data from CoinGecko]
+    E --> F["Writes docs/index.html\nwith data baked in"]
+    F --> G[Commits and pushes docs/index.html]
+    G --> H([🌐 GitHub Pages serves the dashboard])
+```
+
+This is the same pattern you saw in Part 1: a Python script runs on the runner, produces a file, and that file gets committed back to the repo. The only new element is that the script calls an external API before writing.
+
+---
+
+## Repository structure for Part 2
+
+By the end of this section your `cryptotrading` repo will look like this:
+
+```mermaid
+flowchart LR
+    root["📁 cryptotrading/"]
+    root --> gh["📁 .github/"]
+    gh --> wf["📁 workflows/"]
+    wf --> dep["📄 deploy.yml\n← runs on every push to main"]
+    root --> scripts["📁 scripts/"]
+    scripts --> gen["📄 generate_static.py\n← fetches data and writes index.html"]
+    root --> docs["📁 docs/"]
+    docs --> idx["📄 index.html\n← auto-generated; served by GitHub Pages"]
+    root --> app["📄 app.py\n← original FastAPI app (kept as reference)"]
+    root --> req["📄 requirements.txt"]
+    root --> gi["📄 .gitignore"]
 ```
 
 ---
 
-## Step 1 — Prepare your repository
+## Step 1 — Add `requirements.txt` and `.gitignore`
 
-Your `cryptotrading` repo needs two files before Render can build it.
+These two files must exist before anything else.
 
-**`requirements.txt`** — tells Render what to install:
+**`requirements.txt`** — lists the Python packages your app depends on:
 
 ```
 fastapi
@@ -299,7 +326,7 @@ uvicorn
 requests
 ```
 
-**`.gitignore`** — keeps your virtual environment and cache out of git:
+**`.gitignore`** — prevents your virtual environment and cache from being committed:
 
 ```
 venv/
@@ -308,7 +335,7 @@ __pycache__/
 .env
 ```
 
-Commit both:
+Create both files at the root of your `cryptotrading` repo, then commit them:
 
 ```bash
 git add requirements.txt .gitignore
@@ -318,71 +345,154 @@ git push
 
 ---
 
-## Step 2 — Create a Render web service
+## Step 2 — Create `scripts/generate_static.py`
 
-1. Go to [render.com](https://render.com) → **New → Web Service**.
-2. Connect your GitHub account and select your `cryptotrading` repository.
-3. Fill in the settings:
+Create a `scripts/` folder at the root of your repo. Inside it, create `generate_static.py` with the following content:
 
-| Setting | Value |
-|---|---|
-| **Runtime** | Python 3 |
-| **Build command** | `pip install -r requirements.txt` |
-| **Start command** | `uvicorn app:app --host 0.0.0.0 --port $PORT` |
-| **Instance type** | Free |
+```python
+#!/usr/bin/env python3
+import json
+import os
+from datetime import datetime, timezone
 
-4. Click **Create Web Service**. Render will do an initial deploy.
+import requests
 
----
+COINGECKO_URL = (
+    "https://api.coingecko.com/api/v3/coins/bitcoin/market_chart"
+    "?vs_currency=usd&days=30&interval=daily"
+)
 
-## Step 3 — Copy the deploy hook URL
+OUTPUT_DIR  = "docs"
+OUTPUT_FILE = os.path.join(OUTPUT_DIR, "index.html")
 
-In your Render service dashboard: **Settings → Deploy Hook** → copy the URL.
 
+def fetch_bitcoin_data():
+    print("Fetching Bitcoin data from CoinGecko...")
+    response = requests.get(
+        COINGECKO_URL,
+        headers={"accept": "application/json"},
+        timeout=15,
+    )
+    response.raise_for_status()
+
+    raw = response.json()
+    formatted = []
+    for timestamp_ms, price in raw.get("prices", []):
+        dt = datetime.fromtimestamp(timestamp_ms / 1000, tz=timezone.utc)
+        formatted.append({"date": dt.strftime("%b %d"), "price": round(price, 2)})
+
+    print(f"  Fetched {len(formatted)} data points.")
+    return formatted
+
+
+def build_html(data):
+    data_json    = json.dumps(data)
+    generated_at = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    # Returns a complete HTML page — see the full version in scripts/generate_static.py
+    # The key line is: const BITCOIN_DATA = {data_json};
+    # This bakes the fetched data directly into the page so no runtime fetch is needed.
+    ...
+
+
+def main():
+    os.makedirs(OUTPUT_DIR, exist_ok=True)   # creates docs/ if it doesn't exist
+    print(f"Output directory ready: {OUTPUT_DIR}/")
+
+    data = fetch_bitcoin_data()
+    html = build_html(data)
+
+    with open(OUTPUT_FILE, "w", encoding="utf-8") as fh:
+        fh.write(html)
+
+    print(f"Written to {OUTPUT_FILE} ({len(html):,} bytes).")
+
+
+if __name__ == "__main__":
+    main()
 ```
-https://api.render.com/deploy/srv-XXXXXXXX?key=YYYYYYYY
+
+> The full `build_html()` implementation is provided in the `scripts/generate_static.py` file in this course repository. Copy it as-is — the HTML template is adapted from your existing `app.py`.
+
+**Test it locally before continuing:**
+
+```bash
+pip install requests
+python3 scripts/generate_static.py
 ```
 
-> **Keep this URL secret.** It contains an auth token in the query string. Anyone with this URL can trigger a deploy of your service.
+You should see:
+```
+📁  Output directory ready: docs/
+Fetching Bitcoin data from CoinGecko...
+  ✅  Fetched 31 data points.
+✅  Written to docs/index.html (9,842 bytes).
+```
+
+Open `docs/index.html` in your browser to verify the chart renders correctly.
+
+```bash
+git add scripts/generate_static.py
+git commit -m "chore: add static site generator script"
+git push
+```
 
 ---
 
-## Step 4 — Store it as a GitHub secret
+## Step 3 — Create `.github/workflows/deploy.yml`
 
-Never put the deploy hook URL directly in your workflow file. Store it as an encrypted secret.
-
-1. Go to your `cryptotrading` repo on GitHub → **Settings → Secrets and variables → Actions**.
-2. Click **New repository secret**.
-3. Name: `RENDER_DEPLOY_HOOK`, value: the URL you copied. Click **Add secret**.
-
-GitHub encrypts the value — it will never appear in logs or workflow output.
-
----
-
-## Step 5 — Write the workflow
-
-Create `.github/workflows/deploy.yml` in your `cryptotrading` repo:
+Create the folder `.github/workflows/` at the root of your repo. Inside it, create `deploy.yml`:
 
 ```yaml
-name: Deploy to Render
+name: Deploy Bitcoin Dashboard
 
 on:
   push:
     branches:
       - main
+    paths:
+      - "app.py"
+      - "scripts/generate_static.py"
+      - ".github/workflows/deploy.yml"
+
+permissions:
+  contents: write
 
 jobs:
-  deploy:
+  build-and-deploy:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Trigger Render deploy hook
-        run: |
-          curl --silent --show-error --fail \
-            -X POST "${{ secrets.RENDER_DEPLOY_HOOK }}"
-```
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-Commit and push:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Generate docs/index.html
+        run: python3 scripts/generate_static.py
+
+      - name: Commit and push updated index.html
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git add docs/index.html
+
+          if git diff --cached --quiet; then
+            echo "docs/index.html is already up to date — nothing to commit."
+          else
+            git commit -m "chore: regenerate index.html [skip ci]"
+            git push
+            echo "✅  docs/index.html updated and pushed to main."
+          fi
+```
 
 ```bash
 git add .github/workflows/deploy.yml
@@ -392,27 +502,51 @@ git push
 
 ---
 
-## Step 6 — Watch it run
+## Step 4 — Enable GitHub Pages
 
-1. Go to your repo on GitHub → **Actions** tab.
-2. Click **Deploy to Render** — watch the `curl` step execute.
-3. Open your Render dashboard — a new deploy will be in progress.
-4. Once done, your live URL serves the updated app. Every future push to `main` triggers this automatically.
+Before your site can go live, you need to tell GitHub to serve the `docs/` folder.
+
+1. Go to your `cryptotrading` repository on GitHub.
+2. Click **Settings** (top navigation bar of the repo).
+3. In the left sidebar, click **Pages**.
+4. Under **Source**, select **Deploy from a branch**.
+5. Set **Branch** to `main` and **Folder** to `/docs`.
+6. Click **Save**.
+
+GitHub Pages will be live at:
+```
+https://YOUR-USERNAME.github.io/cryptotrading/
+```
+
+> If the Pages section shows "Your site is ready to be published" immediately, that's normal — it will go live once the first `docs/index.html` is committed (which happens in the next step).
 
 ---
 
-## How secrets work
+## Step 5 — Watch it run
+
+The push you made in Step 3 already triggered the workflow. To watch it:
+
+1. Go to your `cryptotrading` repo on GitHub → **Actions** tab.
+2. Click **Deploy Bitcoin Dashboard** → click the running (or most recent) job.
+3. Expand each step to see its output. The **Generate docs/index.html** step will show the CoinGecko fetch happening live on GitHub's servers.
+4. Once all steps pass, go to the **Code** tab — you will see a new commit from `github-actions[bot]` that added `docs/index.html`.
+5. Wait ~30 seconds, then open your GitHub Pages URL. Your dashboard is live.
+
+From now on, every push to `main` that touches `app.py`, the script, or the workflow re-runs the pipeline and refreshes the price data.
+
+---
+
+## How the pipeline works
 
 ```mermaid
 flowchart LR
-    A["GitHub Secret\nRENDER_DEPLOY_HOOK"] -- "injected at runtime" --> B["${{ secrets.RENDER_DEPLOY_HOOK }}"]
-    B --> C["curl POST URL"]
-    C --> D["Render API"]
+    A["app.py\n(HTML template source)"] --> B["scripts/generate_static.py"]
+    C["CoinGecko API\n(live BTC data)"] --> B
+    B --> D["docs/index.html\n(baked output)"]
+    D --> E["GitHub Pages\n(serves the file)"]
 ```
 
-`${{ secrets.RENDER_DEPLOY_HOOK }}` is a **context expression** — GitHub replaces it with the encrypted value when the workflow runs. The URL never appears in your code, logs, or git history.
-
-If the key is ever exposed, generate a new deploy hook in Render, update the GitHub secret, and the next push picks it up automatically.
+`generate_static.py` is the bridge between your app's design (the HTML/chart in `app.py`) and the live data source (CoinGecko). It runs on GitHub's servers — not on your machine — every time you push.
 
 ---
 
@@ -420,8 +554,11 @@ If the key is ever exposed, generate a new deploy hook in Render, update the Git
 
 | Concept | Where you used it |
 |---|---|
-| `on: push` trigger | Runs the workflow on every push to `main` |
-| `secrets` context | `${{ secrets.RENDER_DEPLOY_HOOK }}` — encrypted value injected at runtime |
-| `curl` in a `run:` step | Calling an external API from a workflow |
-| Deploy hook | A URL-based trigger that tells Render to pull and redeploy |
-| `requirements.txt` | Dependency manifest Render uses to install your app |
+| `on: push` with `paths:` | Triggers only on meaningful changes; prevents infinite loops |
+| `permissions: contents: write` | Lets the workflow commit files back to the repo |
+| `actions/setup-python@v5` | Installs a pinned Python version on the runner |
+| `pip install` in a `run:` step | Installs dependencies directly on the runner |
+| Calling an external API from CI | `generate_static.py` fetches from CoinGecko at build time |
+| Baking data into a static file | Data embedded as a JS constant — no server needed at runtime |
+| Bot commit with `[skip ci]` | Prevents the committed output from re-triggering the workflow |
+| GitHub Pages from `/docs` | Serves the generated HTML directly from the repository |

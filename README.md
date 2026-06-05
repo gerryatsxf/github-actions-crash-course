@@ -142,50 +142,39 @@ https://gerryatitesm.github.io/gerrys-baking-lab/
 
 ## How this works (the big picture)
 
-```
-You open a PR
-      │
-      ▼
-GitHub Actions runs validate-pr.yml
-      │
-      ├── ❌ A check fails → workflow exits with an error
-      │         You fix the issue, push, checks re-run
-      │
-      └── ✅ All checks pass → PR is ready to merge
-                    │
-                    ▼
-            Instructor merges PR
-                    │
-                    ▼
-         GitHub Actions runs deploy-pages.yml
-                    │
-                    ▼
-         scripts/generate_index.py runs on GitHub's servers
-         Reads all logs/*.md files
-         Writes a new docs/index.html
-         Commits it back to the repo
-                    │
-                    ▼
-         GitHub Pages serves the updated site 🌐
+```mermaid
+flowchart TD
+    A([You open a PR]) --> B[GitHub Actions runs validate-pr.yml]
+    B --> C{All checks pass?}
+    C -- "❌ A check fails" --> D[Workflow exits with an error]
+    D --> E[You fix the issue and push]
+    E --> B
+    C -- "✅ All checks pass" --> F[PR is ready to merge]
+    F --> G([Instructor merges PR])
+    G --> H[GitHub Actions runs deploy-pages.yml]
+    H --> I["scripts/generate_index.py runs on GitHub's servers"]
+    I --> J["Reads all logs/*.md files\nWrites a new docs/index.html\nCommits it back to the repo"]
+    J --> K([🌐 GitHub Pages serves the updated site])
 ```
 
 ---
 
 ## Repository structure
 
-```
-gerrys-baking-lab/
-├── .github/
-│   └── workflows/
-│       ├── validate-pr.yml     ← runs on every PR (quality control)
-│       └── deploy-pages.yml    ← runs on every merge to main (deployment)
-├── logs/
-│   └── session-YYYY-MM-DD.md  ← one file per baking session
-├── docs/
-│   └── index.html             ← auto-generated; served by GitHub Pages
-├── scripts/
-│   └── generate_index.py      ← Python script that builds the HTML table
-└── README.md                  ← this file
+```mermaid
+flowchart LR
+    root["📁 gerrys-baking-lab/"]
+    root --> gh["📁 .github/"]
+    gh --> wf["📁 workflows/"]
+    wf --> val["📄 validate-pr.yml\n← runs on every PR"]
+    wf --> dep["📄 deploy-pages.yml\n← runs on every merge to main"]
+    root --> logs["📁 logs/"]
+    logs --> ses["📄 session-YYYY-MM-DD.md\n← one file per baking session"]
+    root --> docs["📁 docs/"]
+    docs --> idx["📄 index.html\n← auto-generated; served by GitHub Pages"]
+    root --> scripts["📁 scripts/"]
+    scripts --> gen["📄 generate_index.py\n← builds the HTML table"]
+    root --> rm["📄 README.md\n← this file"]
 ```
 
 ---
